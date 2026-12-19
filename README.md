@@ -1,56 +1,53 @@
-# Welcome to your Expo app 👋
+# KantongDigital
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Pencatat keuangan pribadi dan budget bulanan (React Native + Expo SDK 58). Offline, tanpa akun; semua data ada di SQLite perangkat.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Menjalankan
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Pindai QR dengan **Expo Go** (versi yang mendukung SDK 58), atau tekan `a` untuk emulator Android / `i` untuk simulator iOS (macOS).
 
-### Other setup steps
+Catatan notifikasi di Expo Go (diuji di emulator Android):
+- Izin diminta per proyek. Jika belum muncul, buka Pengaturan (ikon gear) lalu **Izinkan notifikasi**.
+- Pembuatan channel Android ditolak Expo Go dan muncul sebagai peringatan `Notification channel not created`. Alert tetap terkirim lewat channel bawaan. Untuk channel sendiri, coba development build: `npx expo run:android`.
+- Peringatan soal push notification bisa diabaikan; aplikasi ini hanya memakai notifikasi lokal.
+- Tombol gear mengambang milik Expo Go bisa menutupi ikon Pengaturan; geser tombol itu.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npm test            # unit test + test database (butuh Node 22.13+ untuk node:sqlite)
+npm run typecheck
+npx expo lint
+```
 
-## Learn more
+## Struktur folder
 
-To learn more about developing your project with Expo, look at the following resources:
+```
+src/
+  app/            layar (Expo Router): (tabs)/, transaction/, budget/, category/, savings/, settings, onboarding
+  components/     ui/ (komponen dasar), domain/ (baris transaksi, form), charts/ (SVG)
+  domain/         perhitungan murni: budget, insight, alert, laporan, validasi
+  db/             migrasi, kategori default, data contoh
+  repositories/   query SQLite
+  services/       ringkasan bulanan, notifikasi
+  store/          Zustand
+  hooks/ theme/ utils/
+__tests__/
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Aturan perhitungan
 
-## Join the community
+- Saldo dan pemakaian budget tidak disimpan; selalu dihitung dari transaksi.
+- Pengeluaran = transaksi `expense` saja. Setor/tarik tabungan bukan pengeluaran.
+- Sisa uang bulan ini = pemasukan − pengeluaran − (setor − tarik). Saldo aktual memakai rumus yang sama untuk semua periode, dan berbeda dari sisa budget.
+- Target harian = (total budget − pengeluaran sebelum hari ini) ÷ sisa hari (termasuk hari ini).
+- Tanggal memakai Asia/Jakarta (UTC+7).
+- Budget bulan lalu bisa disalin, tetapi sisanya tidak dibawa.
+- Jika sudah punya uang sebelum memakai aplikasi, catat sebagai pemasukan "Pemasukan Lain" (misalnya "Saldo awal").
 
-Join our community of developers creating universal apps.
+## Mengubah database
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Jangan mengedit migrasi yang sudah dirilis. Tambahkan fungsi baru di akhir `MIGRATIONS` pada `src/db/migrations.ts`; versi dilacak dengan `PRAGMA user_version`, sehingga data pengguna tetap ada setelah update.

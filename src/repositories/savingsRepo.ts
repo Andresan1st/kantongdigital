@@ -1,0 +1,67 @@
+import { randomUUID } from 'expo-crypto';
+import { write, type Db } from '@/db/client';
+import type { SavingsGoal } from '@/domain/types';
+
+const BALANCE = `CASE WHEN s.direction = 'deposit' THEN t.amount ELSE -t.amount END`;
+
+export function listGoals(db: Db) {
+  return db.getAllAsync<SavingsGoal>(
+    `SELECT g.id, g.name, g.target_amount AS targetAmount, g.target_date AS targetDate, g.icon,
+       COALESCE(SUM(${BALANCE}), 0) AS saved
+     FROM savings_goals g
+     LEFT JOIN savings_transactions s ON s.goal_id = g.id
+     LEFT JOIN transactions t ON t.id = s.transaction_id
+     GROUP BY g.id ORDER BY g.created_at`,
+  );
+}
+
+/** Balance of one pot: a goal id, or null for general savings. */
+export async function potBalance(db: Db, goalId: string | null) {
+  const row = await db.getFirstAsync<{ balance: number | null }>(
+    `SELECT SUM(${BALANCE}) AS balance FROM savings_transactions s
+     JOIN transactions t ON t.id = s.transaction_id WHERE s.goal_id IS ?`,
+    [goalId],
+  );
+  return row?.balance ?? 0;
+}
+
+export async function totalSavings(db: Db) {
+  const row = await db.getFirstAsync<{ balance: number | null }>(
+    `SELECT SUM(${BALANCE}) AS balance FROM savings_transactions s
+     JOIN transactions t ON t.id = s.transaction_id`,
+  );
+  return row?.balance ?? 0;
+}
+
+export type GoalInput = Pick<SavingsGoal, 'name' | 'targetAmount' | 'targetDate' | 'icon'>;
+
+/** Call inside `write`. */
+export async function upsertGoal(db: Db, input: GoalInput, id?: string) {
+  const name = input.name.trim();
+  if (!name) throw new Error('Nama target wajib diisi.');
+  if (!Number.isSafeInteger(input.targetAmount) || input.targetAmount <= 0) {
+    throw new Error('Nominal target harus lebih dari nol.');
+  }
+  if (id) {
+    await db.runAsync(
+      `UPDATE savings_goals SET name = ?, target_amount = ?, target_date = ?, icon = ?,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+      [name, input.targetAmount, input.targetDate, input.icon, id],
+    );
+    return id;
+  }
+  const newId = randomUUID();
+  await db.runAsync(
+    'INSERT INTO savings_goals (id, name, target_amount, target_date, icon) VALUES (?, ?, ?, ?, ?)',
+    [newId, name, input.targetAmount, input.targetDate, input.icon],
+  );
+  return newId;
+}
+
+export const saveGoal = (db: Db, input: GoalInput, id?: string) => write(db, () => upsertGoal(db, input, id));
+
+/** History survives: its rows move to general savings. */
+export const deleteGoal = (db: Db, id: string) =>
+  write(db, async () => {
+    await db.runAsync('DELETE FROM savings_goals WHERE id = ?', [id]);
+  });
