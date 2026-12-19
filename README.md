@@ -27,8 +27,8 @@ npx expo lint
 
 ```
 src/
-  app/            layar (Expo Router): (tabs)/, transaction/, budget/, category/, savings/, settings, onboarding
-  components/     ui/ (komponen dasar), domain/ (baris transaksi, form), charts/ (SVG)
+  app/            layar (Expo Router): (tabs)/ (Beranda, Riwayat, Tabungan), transaction/, budget/, category/, categories, savings/, settings, onboarding
+  components/     ui/ (komponen dasar), domain/ (baris transaksi, form, ringkasan bulan), charts/ (SVG)
   domain/         perhitungan murni: budget, insight, alert, laporan, validasi
   db/             migrasi, kategori default, data contoh
   repositories/   query SQLite
@@ -42,11 +42,13 @@ __tests__/
 
 - Saldo dan pemakaian budget tidak disimpan; selalu dihitung dari transaksi.
 - Pengeluaran = transaksi `expense` saja. Setor/tarik tabungan bukan pengeluaran.
-- Sisa uang bulan ini = pemasukan − pengeluaran − (setor − tarik). Saldo aktual memakai rumus yang sama untuk semua periode, dan berbeda dari sisa budget.
-- Target harian = (total budget − pengeluaran sebelum hari ini) ÷ sisa hari (termasuk hari ini).
+- Sisa uang bulan ini = pemasukan − pengeluaran − (setor − tarik). Angka ini berbeda dari sisa budget.
+- Total budget = jumlah budget semua kategori.
+- Jatah harian kategori = (budget − terpakai sebelum hari ini) ÷ sisa hari, hanya untuk kategori bertanda harian (`is_daily`).
+- Target harian total, untuk peringatan = (total budget − pengeluaran sebelum hari ini) ÷ sisa hari (termasuk hari ini).
 - Tanggal memakai Asia/Jakarta (UTC+7).
 - Budget bulan lalu bisa disalin, tetapi sisanya tidak dibawa.
-- Jika sudah punya uang sebelum memakai aplikasi, catat sebagai pemasukan "Pemasukan Lain" (misalnya "Saldo awal").
+- Tabungan yang sudah ada diisi lewat **Isi saldo awal** atau **Sesuaikan saldo**. Selisihnya disimpan sebagai setor/tarik bertanda `is_adjustment`: mengubah tabungan, tidak mengubah uang bulanan.
 
 ## Mengubah database
 

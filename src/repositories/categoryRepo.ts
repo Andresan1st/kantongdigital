@@ -2,10 +2,10 @@ import { randomUUID } from 'expo-crypto';
 import { write, type Db } from '@/db/client';
 import type { Category, CategoryKind } from '@/domain/types';
 
-const SELECT = `SELECT id, name, icon, color, kind, is_default AS isDefault, archived, sort_order AS sortOrder
+const SELECT = `SELECT id, name, icon, color, kind, is_default AS isDefault, archived, is_daily AS isDaily, sort_order AS sortOrder
   FROM categories`;
 
-const map = (r: Category): Category => ({ ...r, isDefault: !!r.isDefault, archived: !!r.archived });
+const map = (r: Category): Category => ({ ...r, isDefault: !!r.isDefault, archived: !!r.archived, isDaily: !!r.isDaily });
 
 export async function listCategories(
   db: Db,
@@ -27,10 +27,11 @@ export async function getCategory(db: Db, id: string): Promise<Category | null> 
   return row ? map(row) : null;
 }
 
-export type CategoryInput = Pick<Category, 'name' | 'icon' | 'color' | 'kind'>;
+export type CategoryInput = Pick<Category, 'name' | 'icon' | 'color' | 'kind'> & { isDaily?: boolean };
 
 export function saveCategory(db: Db, input: CategoryInput, id?: string): Promise<string> {
   const name = input.name.trim();
+  const isDaily = input.isDaily && input.kind === 'expense' ? 1 : 0;
   return write(db, async () => {
     if (!name) throw new Error('Nama kategori wajib diisi.');
     const clash = await db.getFirstAsync(
@@ -41,17 +42,17 @@ export function saveCategory(db: Db, input: CategoryInput, id?: string): Promise
     if (id) {
       // The kind is fixed after creation so existing history keeps its meaning.
       await db.runAsync(
-        `UPDATE categories SET name = ?, icon = ?, color = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        `UPDATE categories SET name = ?, icon = ?, color = ?, is_daily = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?`,
-        [name, input.icon, input.color, id],
+        [name, input.icon, input.color, isDaily, id],
       );
       return id;
     }
     const newId = randomUUID();
     await db.runAsync(
-      `INSERT INTO categories (id, name, icon, color, kind, sort_order)
-       VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))`,
-      [newId, name, input.icon, input.color, input.kind],
+      `INSERT INTO categories (id, name, icon, color, kind, is_daily, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))`,
+      [newId, name, input.icon, input.color, input.kind, isDaily],
     );
     return newId;
   });

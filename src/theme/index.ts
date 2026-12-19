@@ -1,8 +1,6 @@
 import { Platform, useColorScheme, type ViewStyle } from 'react-native';
 import { useAppStore } from '@/store/useAppStore';
 
-type Gradient = readonly [string, string, string];
-
 const light = {
   dark: false,
   bg: '#F3F5F4',
@@ -25,8 +23,6 @@ const light = {
   dangerSoft: '#FCE9E7',
   saving: '#2D6CB5',
   savingSoft: '#E6EFFA',
-  hero: ['#2A7A5F', '#164B3C', '#0E3328'] as Gradient,
-  heroSaving: ['#2F78C4', '#1D4F8A', '#14385F'] as Gradient,
   overlay: 'rgba(8,20,16,0.45)',
 };
 
@@ -54,8 +50,6 @@ const dark: Colors = {
   dangerSoft: '#3A1F1C',
   saving: '#74AEE8',
   savingSoft: '#182838',
-  hero: ['#25715A', '#174D3D', '#0F3027'],
-  heroSaving: ['#2A6BAE', '#1C4878', '#122F50'],
   overlay: 'rgba(0,0,0,0.6)',
 };
 

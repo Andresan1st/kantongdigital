@@ -3,14 +3,15 @@ import { loadSampleData, resetData } from '@/db/sampleData';
 import { summarize, usedByCategory } from '@/domain/calculations';
 import { pendingAlerts } from '@/domain/alerts';
 import type { TransactionInput } from '@/domain/types';
-import { copyBudget, getBudget, saveBudget } from '@/repositories/budgetRepo';
-import { categoryUsage, deleteCategory, listCategories, saveCategory } from '@/repositories/categoryRepo';
+import { copyBudget, getBudget, saveBudget, setAllocation } from '@/repositories/budgetRepo';
+import { categoryUsage, deleteCategory, getCategory, listCategories, saveCategory } from '@/repositories/categoryRepo';
 import { claimNotification } from '@/repositories/notificationLogRepo';
-import { deleteGoal, listGoals, saveGoal } from '@/repositories/savingsRepo';
+import { adjustSavings, deleteGoal, listGoals, saveGoal, totalSavings } from '@/repositories/savingsRepo';
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from '@/repositories/settingsRepo';
 import {
-  createTransaction, deleteTransaction, listTransactions, updateTransaction,
+  categoryCounts, createTransaction, deleteTransaction, getTransaction, listTransactions, updateTransaction,
 } from '@/repositories/transactionRepo';
+import { loadMonth } from '@/services/financeService';
 import { createTestDb } from './helpers/testDb';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
@@ -33,6 +34,26 @@ describe('migration', () => {
     const db = await setup();
     await migrate(db);
     expect(await listCategories(db, { kind: 'expense' })).toHaveLength(10);
+  });
+});
+
+describe('upgrade from version 1', () => {
+  it('keeps data and fills the new columns', async () => {
+    const db = createTestDb();
+    await migrate(db, 1);
+    await db.execAsync(`
+      INSERT INTO categories (id, name, icon, color, kind) VALUES ('own', 'Kucing', 'paw', '#000', 'expense');
+      INSERT INTO transactions (id, type, amount, category_id, date, period, payment_method)
+        VALUES ('a', 'expense', 50000, 'own', '2026-12-10', '2026-12', 'cash'),
+               ('b', 'saving', 300000, NULL, '2026-12-10', '2026-12', 'transfer');
+      INSERT INTO savings_transactions (id, transaction_id, direction) VALUES ('s', 'b', 'deposit');
+    `);
+    await migrate(db);
+    expect(await listTransactions(db, {})).toHaveLength(2);
+    expect((await getTransaction(db, 'b'))!.adjustment).toBe(false);
+    expect(await totalSavings(db)).toBe(300_000);
+    const daily = (await listCategories(db)).filter((c) => c.isDaily).map((c) => c.id);
+    expect(daily).toEqual(['cat-makan', 'cat-transport', 'cat-kopi']);
   });
 });
 
@@ -91,6 +112,36 @@ describe('savings', () => {
     expect(await listTransactions(db, { type: 'saving' })).toHaveLength(2);
   });
 
+  it('adjusts the balance up and down without touching cash', async () => {
+    const db = await setup();
+    await adjustSavings(db, 12_500_000, '2026-12-10');
+    expect(await totalSavings(db)).toBe(12_500_000);
+    await adjustSavings(db, 12_000_000, '2026-12-11');
+    expect(await totalSavings(db)).toBe(12_000_000);
+    await adjustSavings(db, 12_000_000, '2026-12-11');
+    const list = await listTransactions(db, {});
+    expect(list.map((t) => t.description).sort()).toEqual(['Penyesuaian saldo', 'Saldo awal']);
+    expect(summarize(list)).toMatchObject({ netSaving: 0, cashLeft: 0 });
+    await expect(adjustSavings(db, -1, '2026-12-11')).rejects.toThrow(/Nominal/);
+  });
+
+  it('never adjusts below what the goals hold', async () => {
+    const db = await setup();
+    const goalId = await saveGoal(db, { name: 'Liburan', targetAmount: 1_000_000, targetDate: null, icon: 'airplane' });
+    await createTransaction(db, input({ type: 'saving', categoryId: null, direction: 'deposit', goalId, amount: 400_000 }));
+    await expect(adjustSavings(db, 300_000, '2026-12-11')).rejects.toThrow(/target/);
+    expect(await totalSavings(db)).toBe(400_000);
+  });
+
+  it('keeps the adjustment mark after an edit', async () => {
+    const db = await setup();
+    await adjustSavings(db, 1_000_000, '2026-12-10');
+    const { id } = (await listTransactions(db, {}))[0];
+    await updateTransaction(db, id, input({ type: 'saving', categoryId: null, direction: 'deposit', amount: 2_000_000 }));
+    expect((await getTransaction(db, id))!.adjustment).toBe(true);
+    expect(summarize(await listTransactions(db, {})).cashLeft).toBe(0);
+  });
+
   it('removes the extension row when a saving becomes an expense', async () => {
     const db = await setup();
     const id = await createTransaction(db, input({ type: 'saving', categoryId: null, direction: 'deposit' }));
@@ -116,6 +167,30 @@ describe('budgets and categories', () => {
     expect((await getBudget(db, '2026-11'))!.allocations).toHaveLength(1);
   });
 
+  it('changes one allocation together with the total', async () => {
+    const db = await setup();
+    await setAllocation(db, '2026-12', 'cat-kopi', 100_000);
+    expect((await getBudget(db, '2026-12'))!.totalBudget).toBe(100_000);
+    await saveBudget(db, '2026-12', {
+      plannedIncome: 0, plannedSaving: 0, totalBudget: 2_500_000,
+      allocations: [{ categoryId: 'cat-makan', amount: 2_000_000 }, { categoryId: 'cat-kopi', amount: 300_000 }],
+    });
+    await setAllocation(db, '2026-12', 'cat-makan', 1_500_000);
+    const b = (await getBudget(db, '2026-12'))!;
+    expect(b.totalBudget).toBe(2_000_000);
+    expect(b.allocations).toEqual([{ categoryId: 'cat-makan', amount: 1_500_000 }, { categoryId: 'cat-kopi', amount: 300_000 }]);
+    await setAllocation(db, '2026-12', 'cat-kopi', 0);
+    expect((await getBudget(db, '2026-12'))!.allocations).toHaveLength(1);
+  });
+
+  it('stores the daily flag for expenses only', async () => {
+    const db = await setup();
+    const a = await saveCategory(db, { name: 'Jajan', icon: 'star', color: '#000', kind: 'expense', isDaily: true });
+    const b = await saveCategory(db, { name: 'Arisan', icon: 'star', color: '#000', kind: 'income', isDaily: true });
+    expect((await getCategory(db, a))!.isDaily).toBe(true);
+    expect((await getCategory(db, b))!.isDaily).toBe(false);
+  });
+
   it('only deletes unused categories', async () => {
     const db = await setup();
     const id = await saveCategory(db, { name: 'Kucing', icon: 'cat', color: '#000', kind: 'expense' });
@@ -125,6 +200,40 @@ describe('budgets and categories', () => {
     const other = await saveCategory(db, { name: 'Ikan', icon: 'fish', color: '#000', kind: 'expense' });
     await deleteCategory(db, other);
     expect((await listCategories(db)).some((c) => c.id === other)).toBe(false);
+  });
+});
+
+describe('month overview', () => {
+  it('gives daily categories an allowance in the current month only', async () => {
+    const db = await setup();
+    await saveBudget(db, '2026-12', {
+      plannedIncome: 0, plannedSaving: 0, totalBudget: 1_700_000,
+      allocations: [{ categoryId: 'cat-makan', amount: 1_200_000 }, { categoryId: 'cat-tagihan', amount: 500_000 }],
+    });
+    await createTransaction(db, input({ amount: 100_000, date: '2026-12-01' }));
+    await createTransaction(db, input({ amount: 30_000, date: '2026-12-22' }));
+    const rows = (await loadMonth(db, '2026-12', '2026-12-22')).categoryRows;
+    expect(rows.map((r) => r.category.id)).toEqual(['cat-makan', 'cat-tagihan']);
+    expect(rows[0].daily).toEqual({ target: 110_000, left: 80_000 });
+    expect(rows[1].daily).toBeNull();
+    expect((await loadMonth(db, '2026-12', '2027-01-01')).categoryRows[0].daily).toBeNull();
+  });
+
+  it('tracks the first steps', async () => {
+    const db = await setup();
+    const steps = async () => (await loadMonth(db, '2026-12', '2026-12-10')).steps;
+    expect(await steps()).toEqual({ savings: false, income: false, budget: false, expense: false });
+    await adjustSavings(db, 1_000_000, '2026-12-10');
+    await createTransaction(db, input({}));
+    expect(await steps()).toEqual({ savings: true, income: false, budget: false, expense: true });
+  });
+
+  it('counts recent use per category', async () => {
+    const db = await setup();
+    await createTransaction(db, input({ date: '2026-01-01' }));
+    await createTransaction(db, input({ categoryId: 'cat-kopi' }));
+    await createTransaction(db, input({ categoryId: 'cat-kopi' }));
+    expect(await categoryCounts(db, '2026-09-01')).toEqual({ 'cat-kopi': 2 });
   });
 });
 
@@ -166,6 +275,7 @@ describe('sample data', () => {
     expect((await listTransactions(db, { period: '2027-01' })).length).toBeGreaterThan(0);
     await resetData(db);
     expect(await listTransactions(db, {})).toHaveLength(0);
+    expect((await listCategories(db)).filter((c) => c.isDaily)).toHaveLength(3);
     expect(await listCategories(db, { kind: 'expense' })).toHaveLength(10);
   });
 });

@@ -105,9 +105,11 @@ function App() {
         }}>
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="transaction/new" options={{ presentation: 'modal', title: 'Transaksi Baru' }} />
+          <Stack.Screen name="transaction/new" options={{ presentation: 'modal', title: 'Catat' }} />
           <Stack.Screen name="transaction/[id]" options={{ presentation: 'modal', title: 'Ubah Transaksi' }} />
           <Stack.Screen name="budget/setup" options={{ presentation: 'modal', title: 'Atur Budget' }} />
+          <Stack.Screen name="budget/[categoryId]" options={{ title: '' }} />
+          <Stack.Screen name="categories" options={{ title: 'Kategori' }} />
           <Stack.Screen name="category/[id]" options={{ presentation: 'modal', title: 'Kategori' }} />
           <Stack.Screen name="savings/goal" options={{ presentation: 'modal', title: 'Target Tabungan' }} />
           <Stack.Screen name="settings" options={{ title: 'Pengaturan' }} />

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { write, type Db } from '@/db/client';
 import type { SavingsGoal } from '@/domain/types';
+import { insertTransaction } from './transactionRepo';
 
 const BALANCE = `CASE WHEN s.direction = 'deposit' THEN t.amount ELSE -t.amount END`;
 
@@ -32,6 +33,26 @@ export async function totalSavings(db: Db) {
   );
   return row?.balance ?? 0;
 }
+
+/**
+ * Sets total savings to the real amount. The difference goes to general savings
+ * as an adjustment, so it never counts as this month's cash.
+ */
+export const adjustSavings = (db: Db, total: number, date: string) =>
+  write(db, async () => {
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('Nominal tabungan tidak valid.');
+    const diff = total - (await totalSavings(db));
+    if (diff === 0) return;
+    if ((await potBalance(db, null)) + diff < 0) {
+      throw new Error('Total tidak boleh lebih kecil dari isi semua target. Tarik dulu dari targetnya.');
+    }
+    const first = !(await db.getFirstAsync('SELECT id FROM savings_transactions LIMIT 1'));
+    await insertTransaction(db, {
+      type: 'saving', amount: Math.abs(diff), categoryId: null, date, paymentMethod: 'transfer', goalId: null,
+      description: first ? 'Saldo awal' : 'Penyesuaian saldo',
+      direction: diff > 0 ? 'deposit' : 'withdraw', adjustment: true,
+    });
+  });
 
 export type GoalInput = Pick<SavingsGoal, 'name' | 'targetAmount' | 'targetDate' | 'icon'>;
 

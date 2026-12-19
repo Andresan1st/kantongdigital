@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SummaryStrip, TransactionItem } from '@/components/domain';
+import { MonthSummary } from '@/components/domain/MonthSummary';
 import {
   AppText, Button, Card, Chip, ChipRow, confirm, DateField, Divider, EmptyState, Field, Icon, Input,
-  MonthSwitcher, PressableScale, Segmented, Sheet, Skeleton, styles,
+  MonthSwitcher, PressableScale, Segmented, Sheet, Loading, styles,
 } from '@/components/ui';
-import { TAB_BAR_SPACE } from '@/components/ui/Screen';
+import { Screen, TAB_BAR_SPACE } from '@/components/ui/Screen';
 import { summarize } from '@/domain/calculations';
 import type { Transaction, TxType } from '@/domain/types';
 import { useMutation } from '@/hooks/useMutation';
@@ -16,7 +17,7 @@ import { listCategories } from '@/repositories/categoryRepo';
 import { deleteTransaction, listTransactions } from '@/repositories/transactionRepo';
 import { useFilterStore, type Filters } from '@/store/useFilterStore';
 import { radius, shadow, spacing, useTheme } from '@/theme';
-import { currentPeriod, formatDate, formatPeriod } from '@/utils/date';
+import { formatDate } from '@/utils/date';
 import { formatIDR } from '@/utils/money';
 
 export default function Transactions() {
@@ -26,9 +27,9 @@ export default function Transactions() {
   const { set, reset } = filters;
   const { run } = useMutation();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const { dateMode, period, from, to, type, categoryId, search, sort } = filters;
+  const { view, dateMode, period, from, to, type, categoryId, search, sort } = filters;
 
-  const { data } = useQuery(
+  const { data, error } = useQuery(
     async (db) => ({
       categories: await listCategories(db, { includeArchived: true }),
       list: await listTransactions(db, {
@@ -59,17 +60,30 @@ export default function Transactions() {
 
   const category = data?.categories.find((cat) => cat.id === categoryId);
   const periodLabel =
-    dateMode === 'month' ? formatPeriod(period) : dateMode === 'all' ? 'Semua waktu' : `${formatDate(from, 'd MMM')} – ${formatDate(to, 'd MMM yyyy')}`;
-  const activeCount = (dateMode !== 'month' || period !== currentPeriod() ? 1 : 0) + (categoryId ? 1 : 0) + (sort === 'oldest' ? 1 : 0);
+    dateMode === 'all' ? 'Semua waktu' : `${formatDate(from, 'd MMM')} – ${formatDate(to, 'd MMM yyyy')}`;
+  const activeCount = (dateMode !== 'month' ? 1 : 0) + (categoryId ? 1 : 0) + (sort === 'oldest' ? 1 : 0);
 
   const remove = (tx: Transaction) =>
     confirm('Hapus transaksi?', tx.description || tx.categoryName || 'Tabungan', 'Hapus', () =>
       run((db) => deleteTransaction(db, tx.id)),
     );
 
+  const top = (
+    <>
+      <AppText variant="title">Riwayat</AppText>
+      <Segmented<Filters['view']>
+        value={view}
+        onChange={(v) => set({ view: v })}
+        options={[{ value: 'list', label: 'Daftar' }, { value: 'summary', label: 'Ringkasan' }]}
+      />
+      {(view === 'summary' || dateMode === 'month') && <MonthSwitcher period={period} onChange={(p) => set({ period: p })} />}
+    </>
+  );
+  if (view === 'summary') return <Screen header={top}><MonthSummary period={period} /></Screen>;
+
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.sm }}>
-      <AppText variant="title">Transaksi</AppText>
+      {top}
       <View style={[styles.row, { gap: spacing.sm }]}>
         <View style={{ flex: 1 }}>
           <Input icon="magnify" value={search} onChangeText={(v) => set({ search: v })} placeholder="Cari transaksi" returnKeyType="search" />
@@ -93,22 +107,22 @@ export default function Transactions() {
         onChange={(v) => set({ type: v, categoryId: null })}
         options={[
           { value: null, label: 'Semua' },
-          { value: 'expense', label: 'Pengeluaran', icon: 'arrow-top-right' },
-          { value: 'income', label: 'Pemasukan', icon: 'arrow-bottom-left' },
-          { value: 'saving', label: 'Tabungan', icon: 'piggy-bank-outline' },
+          { value: 'expense', label: 'Keluar' },
+          { value: 'income', label: 'Masuk' },
+          { value: 'saving', label: 'Tabungan' },
         ]}
       />
-      <View style={styles.wrap}>
-        <Chip label={periodLabel} icon="calendar-month" selected={false} onPress={() => setSheetOpen(true)} />
+      {activeCount > 0 && <View style={styles.wrap}>
+        {dateMode !== 'month' && <Chip label={periodLabel} icon="calendar-month" selected onPress={() => setSheetOpen(true)} onRemove={() => set({ dateMode: 'month' })} />}
         {category && <Chip label={category.name} icon={category.icon} selected onPress={() => setSheetOpen(true)} onRemove={() => set({ categoryId: null })} />}
         {sort === 'oldest' && <Chip label="Terlama" icon="sort-calendar-ascending" selected onPress={() => setSheetOpen(true)} onRemove={() => set({ sort: 'newest' })} />}
-      </View>
+      </View>}
       <Card style={{ paddingVertical: spacing.md }}>
         <SummaryStrip
           items={[
-            { label: 'Pemasukan', value: summary.income, color: c.positive, icon: 'arrow-bottom-left' },
-            { label: 'Pengeluaran', value: summary.expense, color: c.danger, icon: 'arrow-top-right' },
-            { label: 'Tabungan', value: summary.netSaving, color: c.saving, icon: 'piggy-bank-outline' },
+            { label: 'Masuk', value: summary.income, color: c.positive, icon: 'arrow-bottom-left' },
+            { label: 'Keluar', value: summary.expense, color: c.danger, icon: 'arrow-top-right' },
+            { label: 'Ditabung', value: summary.netSaving, color: c.saving, icon: 'piggy-bank-outline' },
           ]}
         />
       </Card>
@@ -131,7 +145,7 @@ export default function Transactions() {
               <EmptyState icon="text-box-search-outline" title="Tidak ada transaksi" message="Ubah filter atau catat transaksi baru." action="Reset filter" onAction={reset} />
             </Card>
           ) : (
-            <View style={{ gap: spacing.md }}><Skeleton height={70} /><Skeleton height={70} /><Skeleton height={70} /></View>
+            <Loading error={error} />
           )
         }
         stickySectionHeadersEnabled={false}
@@ -162,7 +176,7 @@ export default function Transactions() {
           );
         }}
         ListFooterComponent={list.length > 0 ? (
-          <AppText variant="tiny" color={c.subtle} style={{ textAlign: 'center', marginTop: spacing.lg }}>Tahan transaksi untuk menghapus</AppText>
+          <AppText variant="tiny" color={c.muted} style={{ textAlign: 'center', marginTop: spacing.lg }}>Tahan transaksi untuk menghapus</AppText>
         ) : undefined}
       />
 

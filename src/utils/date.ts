@@ -1,4 +1,4 @@
-import { addDays, addMonths, format, getDaysInMonth, startOfWeek } from 'date-fns';
+import { addDays, addMonths, format, getDaysInMonth } from 'date-fns';
 import { id as localeID } from 'date-fns/locale';
 
 // Asia/Jakarta is UTC+7 all year (no DST), so a fixed offset is exact and
@@ -42,11 +42,6 @@ export function daysElapsed(period: string, today: string): number {
   if (period > now) return 0;
   if (period < now) return daysInPeriod(period);
   return Number(today.slice(8));
-}
-
-export function weekRange(date: string): { from: string; to: string } {
-  const from = toDateString(startOfWeek(toDate(date), { weekStartsOn: 1 }));
-  return { from, to: addDaysTo(from, 6) };
 }
 
 export const formatDate = (date: string, pattern = 'd MMM yyyy') =>

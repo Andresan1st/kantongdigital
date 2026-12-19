@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Switch, View } from 'react-native';
 import { IconBadge } from '@/components/domain';
@@ -52,6 +53,7 @@ export default function SettingsScreen() {
 
   return (
     <FormScreen>
+      <Button title="Kelola kategori" variant="soft" icon="tag-outline" onPress={() => router.push('/categories')} />
       <Card>
         <AppText variant="heading">Pengingat</AppText>
         {granted === false && (
@@ -146,7 +148,9 @@ export default function SettingsScreen() {
           disabled={busy}
           onPress={() =>
             confirm('Hapus semua data?', 'Tindakan ini tidak bisa dibatalkan.', 'Lanjutkan', () =>
-              confirm('Yakin?', 'Seluruh history akan hilang permanen.', 'Hapus', () => run((d) => resetData(d))),
+              confirm('Yakin?', 'Seluruh history akan hilang permanen.', 'Hapus', async () => {
+                if (await run((d) => resetData(d))) await save({ guideDismissed: false });
+              }),
             )
           }
         />

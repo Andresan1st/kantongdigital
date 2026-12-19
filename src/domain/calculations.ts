@@ -9,6 +9,7 @@ export function summarize(list: TxLike[]) {
   let deposit = 0;
   let withdraw = 0;
   for (const t of list) {
+    if (t.adjustment) continue;
     if (t.type === 'income') income += t.amount;
     else if (t.type === 'expense') expense += t.amount;
     else if (t.direction === 'withdraw') withdraw += t.amount;
@@ -44,6 +45,13 @@ export function budgetStatus(used: number, budget: number) {
 export function dailyTarget(totalBudget: number, spentBeforeToday: number, days: number): number {
   if (days <= 0) return 0;
   return Math.floor(Math.max(0, totalBudget - spentBeforeToday) / days);
+}
+
+/** Daily target of one category and what is left of it today; null when it does not apply. */
+export function dailyAllowance(budget: number, used: number, todaySpend: number, days: number) {
+  if (budget <= 0 || days <= 0 || used > budget) return null;
+  const target = dailyTarget(budget, used - todaySpend, days);
+  return { target, left: target - todaySpend };
 }
 
 export function insights(

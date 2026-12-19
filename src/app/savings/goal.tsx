@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AmountInput, Button, ChipRow, confirm, DateField, Field, Input, Segmented, Skeleton, styles } from '@/components/ui';
+import { AmountInput, Button, ChipRow, confirm, DateField, Field, Input, Loading, Segmented, styles } from '@/components/ui';
 import { FormScreen } from '@/components/ui/Screen';
 import type { SavingsGoal } from '@/domain/types';
 import { useMutation } from '@/hooks/useMutation';
@@ -19,8 +19,8 @@ const ICONS = [
 
 export default function GoalScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { data } = useQuery(async (db) => ({ goal: (await listGoals(db)).find((g) => g.id === id) ?? null }), id ?? 'new');
-  if (!data) return <FormScreen><Skeleton height={300} /></FormScreen>;
+  const { data, error } = useQuery(async (db) => ({ goal: (await listGoals(db)).find((g) => g.id === id) ?? null }), id ?? 'new');
+  if (!data) return <FormScreen><Loading error={error} height={300} /></FormScreen>;
   return <GoalForm goal={data.goal} />;
 }
 

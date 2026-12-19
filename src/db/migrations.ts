@@ -85,8 +85,16 @@ const MIGRATIONS: ((db: Db) => Promise<void>)[] = [
     `);
     await seedCategories(db);
   },
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE savings_transactions ADD COLUMN is_adjustment INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE categories ADD COLUMN is_daily INTEGER NOT NULL DEFAULT 0;
+    `);
+    await markDailyCategories(db);
+  },
 ];
 
+/** Also runs inside migration 1, so it may only name columns that exist there. */
 export async function seedCategories(db: Db) {
   for (const [i, c] of DEFAULT_CATEGORIES.entries()) {
     await db.runAsync(
@@ -97,10 +105,16 @@ export async function seedCategories(db: Db) {
   }
 }
 
-export async function migrate(db: Db) {
+/** Default categories that show a daily allowance. */
+export async function markDailyCategories(db: Db) {
+  await db.runAsync(`UPDATE categories SET is_daily = 1 WHERE id IN ('cat-makan', 'cat-transport', 'cat-kopi')`);
+}
+
+/** `target` is only passed by tests that need an older schema. */
+export async function migrate(db: Db, target = MIGRATIONS.length) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  for (let v = row?.user_version ?? 0; v < MIGRATIONS.length; v++) {
+  for (let v = row?.user_version ?? 0; v < target; v++) {
     await db.withTransactionAsync(async () => {
       await MIGRATIONS[v](db);
       await db.execAsync(`PRAGMA user_version = ${v + 1}`);

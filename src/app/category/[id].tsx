@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { AppText, Button, confirm, Field, Icon, Input, Segmented, Skeleton, styles } from '@/components/ui';
+import { Pressable, Switch, View } from 'react-native';
+import { AppText, Button, confirm, Field, Icon, Input, Loading, Segmented, styles } from '@/components/ui';
 import { FormScreen } from '@/components/ui/Screen';
 import type { Category, CategoryKind } from '@/domain/types';
 import { useMutation } from '@/hooks/useMutation';
@@ -20,14 +20,14 @@ const COLORS = ['#2E7D5B', '#2F6FB2', '#8D5A3B', '#C0567A', '#5C7A29', '#6B5BB5'
 export default function CategoryScreen() {
   const { id, kind } = useLocalSearchParams<{ id: string; kind?: CategoryKind }>();
   const isNew = id === 'new';
-  const { data } = useQuery(
+  const { data, error } = useQuery(
     async (db) => ({
       category: isNew ? null : await getCategory(db, id),
       usage: isNew ? { transactions: 0, allocations: 0 } : await categoryUsage(db, id),
     }),
     id,
   );
-  if (!data) return <FormScreen><Skeleton height={300} /></FormScreen>;
+  if (!data) return <FormScreen><Loading error={error} height={300} /></FormScreen>;
   const used = data.usage.transactions + data.usage.allocations > 0;
   return <CategoryForm category={data.category} used={used} defaultKind={kind ?? 'expense'} />;
 }
@@ -40,13 +40,15 @@ function CategoryForm({ category, used, defaultKind }: { category: Category | nu
   const [color, setColor] = useState(category?.color ?? COLORS[0]);
   const [kind, setKind] = useState<CategoryKind>(category?.kind ?? defaultKind);
 
+  const [isDaily, setIsDaily] = useState(category?.isDaily ?? false);
+
   // No `category!.x` in handlers: React Compiler reads such paths during render,
   // which crashes when `category` is null (new category).
   const categoryId = category?.id ?? '';
   const archived = category?.archived ?? false;
 
   const save = async () => {
-    if (await run((db) => saveCategory(db, { name, icon, color, kind }, category?.id))) router.back();
+    if (await run((db) => saveCategory(db, { name, icon, color, kind, isDaily }, category?.id))) router.back();
   };
   const remove = () =>
     confirm('Hapus kategori?', name, 'Hapus', async () => {
@@ -74,6 +76,16 @@ function CategoryForm({ category, used, defaultKind }: { category: Category | nu
       <Field label="Nama kategori">
         <Input value={name} onChangeText={setName} maxLength={40} placeholder="Contoh: Hewan peliharaan" />
       </Field>
+      {kind === 'expense' && (
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="bold">Tampilkan jatah harian</AppText>
+            <AppText variant="small" color={c.muted}>Cocok untuk makan atau bensin, bukan tagihan bulanan.</AppText>
+          </View>
+          <Switch accessibilityLabel="Tampilkan jatah harian" value={isDaily} onValueChange={setIsDaily}
+            trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" />
+        </View>
+      )}
       <Field label="Ikon">
         <View style={styles.wrap}>
           {ICONS.map((i) => (

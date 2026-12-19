@@ -11,6 +11,8 @@ export interface Category {
   kind: CategoryKind;
   isDefault: boolean;
   archived: boolean;
+  /** Shows a daily allowance, e.g. food but not bills. */
+  isDaily: boolean;
   sortOrder: number;
 }
 
@@ -21,6 +23,8 @@ export interface TxLike {
   categoryId: string | null;
   date: string; // YYYY-MM-DD (Asia/Jakarta)
   direction: SavingDirection | null;
+  /** A corrected savings balance: changes savings, never cash. */
+  adjustment?: boolean;
 }
 
 export interface Transaction extends TxLike {
@@ -45,6 +49,8 @@ export interface TransactionInput {
   paymentMethod: PaymentMethod;
   direction: SavingDirection | null;
   goalId: string | null;
+  /** Only read on insert; an edit keeps the stored mark. */
+  adjustment?: boolean;
 }
 
 export interface Allocation {

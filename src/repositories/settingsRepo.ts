@@ -1,4 +1,5 @@
 import { write, type Db } from '@/db/client';
+import type { PaymentMethod } from '@/domain/types';
 
 export interface Settings {
   onboarded: boolean;
@@ -15,8 +16,12 @@ export interface Settings {
   /** Asia/Jakarta time. */
   reminderHour: number;
   reminderMinute: number;
-  /** Mask amounts on the dashboard hero. */
+  /** Mask every amount on the home screen. */
   hideAmounts: boolean;
+  /** Preselected for the next transaction. */
+  lastPaymentMethod: PaymentMethod;
+  /** The "start here" card was closed. */
+  guideDismissed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -33,6 +38,8 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderHour: 20,
   reminderMinute: 0,
   hideAmounts: false,
+  lastPaymentMethod: 'cash',
+  guideDismissed: false,
 };
 
 export async function getSettings(db: Db): Promise<Settings> {

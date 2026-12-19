@@ -1,6 +1,6 @@
 import { formatCompact, formatIDR, formatPercent, parseAmount } from '@/utils/money';
 import {
-  addPeriods, daysElapsed, daysInPeriod, daysLeft, jakartaToday, weekRange,
+  addPeriods, daysElapsed, daysInPeriod, daysLeft, jakartaToday,
 } from '@/utils/date';
 
 describe('money', () => {
@@ -32,9 +32,5 @@ describe('Jakarta dates', () => {
     expect(daysLeft('2027-01', '2026-12-14')).toBe(31);
     expect(daysElapsed('2026-12', '2026-12-14')).toBe(14);
     expect(daysElapsed('2026-11', '2026-12-14')).toBe(30);
-  });
-  it('uses Monday based weeks', () => {
-    expect(weekRange('2026-12-14')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
-    expect(weekRange('2026-12-20')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
   });
 });

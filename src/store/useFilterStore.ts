@@ -3,6 +3,7 @@ import type { TxType } from '@/domain/types';
 import { currentPeriod, jakartaToday } from '@/utils/date';
 
 export interface Filters {
+  view: 'list' | 'summary';
   dateMode: 'month' | 'all' | 'range';
   period: string;
   from: string;
@@ -14,6 +15,7 @@ export interface Filters {
 }
 
 const initial = (): Filters => ({
+  view: 'list',
   dateMode: 'month',
   period: currentPeriod(),
   from: `${currentPeriod()}-01`,

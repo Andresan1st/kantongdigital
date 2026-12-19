@@ -4,7 +4,7 @@ import { upsertGoal } from '@/repositories/savingsRepo';
 import { insertTransaction } from '@/repositories/transactionRepo';
 import { addPeriods, daysInPeriod, jakartaToday, periodOf } from '@/utils/date';
 import { write, type Db } from './client';
-import { seedCategories } from './migrations';
+import { markDailyCategories, seedCategories } from './migrations';
 
 async function wipe(db: Db) {
   // Settings stay, so theme and onboarding are not lost.
@@ -13,6 +13,7 @@ async function wipe(db: Db) {
   }
   await db.runAsync('DELETE FROM categories');
   await seedCategories(db);
+  await markDailyCategories(db);
 }
 
 export const resetData = (db: Db) => write(db, () => wipe(db));

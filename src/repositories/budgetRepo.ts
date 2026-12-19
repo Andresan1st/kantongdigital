@@ -53,6 +53,18 @@ export async function upsertBudget(db: Db, period: string, input: BudgetInput) {
 export const saveBudget = (db: Db, period: string, input: BudgetInput) =>
   write(db, () => upsertBudget(db, period, input));
 
+/** Changes one category and moves the total by the same difference. */
+export const setAllocation = (db: Db, period: string, categoryId: string, amount: number) =>
+  write(db, async () => {
+    const budget = (await getBudget(db, period)) ?? { plannedIncome: 0, plannedSaving: 0, totalBudget: 0, allocations: [] };
+    const old = budget.allocations.find((a) => a.categoryId === categoryId)?.amount ?? 0;
+    await upsertBudget(db, period, {
+      ...budget,
+      totalBudget: Math.max(0, budget.totalBudget - old + amount),
+      allocations: [...budget.allocations.filter((a) => a.categoryId !== categoryId), { categoryId, amount }],
+    });
+  });
+
 /** Copies the plan only. Transactions and leftovers never carry over. */
 export async function copyBudget(db: Db, fromPeriod: string, toPeriod: string) {
   const source = await getBudget(db, fromPeriod);

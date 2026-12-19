@@ -51,8 +51,8 @@ export function AppText({
 
 /** Pressable that springs down a little and gives a light haptic tick. */
 export function PressableScale({
-  children, style, haptic = true, scaleTo = 0.97, onPress, ...props
-}: PressableProps & { style?: StyleProp<ViewStyle>; haptic?: boolean; scaleTo?: number; children: ReactNode }) {
+  children, style, haptic = true, scaleTo = 0.97, dimDisabled = true, onPress, ...props
+}: PressableProps & { dimDisabled?: boolean; style?: StyleProp<ViewStyle>; haptic?: boolean; scaleTo?: number; children: ReactNode }) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const flat = StyleSheet.flatten(style) ?? {};
@@ -76,7 +76,7 @@ export function PressableScale({
         if (haptic) tapHaptic();
         onPress?.(e);
       }}>
-      <Animated.View style={[style, (flat.flex != null || flat.flexGrow != null) && { flexGrow: 1 }, flat.width != null && { width: '100%' }, animated, props.disabled && { opacity: 0.45 }]}>{children}</Animated.View>
+      <Animated.View style={[style, (flat.flex != null || flat.flexGrow != null) && { flexGrow: 1 }, flat.width != null && { width: '100%' }, animated, props.disabled && dimDisabled && { opacity: 0.45 }]}>{children}</Animated.View>
     </Pressable>
   );
 }
@@ -126,15 +126,18 @@ export function Button({
   const c = useTheme();
   const bg = { primary: c.primary, soft: c.soft, danger: c.dangerSoft, ghost: 'transparent' }[variant];
   const fg = { primary: c.onPrimary, soft: c.softText, danger: c.danger, ghost: c.accentText }[variant];
+  // A disabled primary button often says what is missing, so its text stays readable.
+  const off = disabled && variant === 'primary';
   return (
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={title}
       disabled={disabled}
+      dimDisabled={!off}
       onPress={onPress}
-      style={[styles.button, small && { minHeight: 42, borderRadius: radius.md }, { backgroundColor: bg }, variant === 'primary' && shadow(c), style]}>
-      {icon && <Icon name={icon} size={small ? 18 : 20} color={fg} />}
-      <AppText variant="bold" color={fg} style={{ fontWeight: '700' }}>{title}</AppText>
+      style={[styles.button, small && { minHeight: 42, borderRadius: radius.md }, { backgroundColor: off ? c.border : bg }, style]}>
+      {icon && <Icon name={icon} size={small ? 18 : 20} color={off ? c.muted : fg} />}
+      <AppText variant="bold" color={off ? c.muted : fg} style={{ fontWeight: '700' }}>{title}</AppText>
     </PressableScale>
   );
 }
@@ -287,6 +290,11 @@ export function EmptyState({ icon, title, message, action, onAction }: {
   );
 }
 
+/** Placeholder while a query runs; shows the problem when the query failed. */
+export function Loading({ error, height = 220 }: { error?: Error; height?: number }) {
+  return error ? <EmptyState icon="alert-outline" title="Data tidak bisa dibuka" message={error.message} /> : <Skeleton height={height} />;
+}
+
 export function Skeleton({ height = 90, radiusSize = radius.lg }: { height?: number; radiusSize?: number }) {
   const c = useTheme();
   const opacity = useSharedValue(1);
@@ -353,7 +361,7 @@ export function AmountInput({ value, onChange, autoFocus, label }: {
         autoFocus={autoFocus}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={{ flex: 1, color: c.text, fontSize: 15.5, fontFamily: fonts.bold, paddingVertical: 12, fontVariant: ['tabular-nums'] }}
+        style={{ flex: 1, color: c.text, fontSize: 15.5, fontFamily: fonts.bold, paddingVertical: 12, paddingHorizontal: 0, fontVariant: ['tabular-nums'] }}
       />
     </View>
   );
@@ -412,6 +420,22 @@ export function Sheet({ visible, onClose, title, children, footer }: {
   );
 }
 
+/** Keypad in a bottom sheet for changing a single amount. Mount it only while open. */
+export function AmountSheet({ title, text, initial, action, busy, onSave, onClose }: {
+  title: string; text?: string; initial: number; action: string; busy?: boolean;
+  onSave: (amount: number) => void; onClose: () => void;
+}) {
+  const c = useTheme();
+  const [amount, setAmount] = useState(initial);
+  return (
+    <Sheet visible onClose={onClose} title={title} footer={<Button title={action} disabled={busy} onPress={() => onSave(amount)} />}>
+      {text && <AppText color={c.muted}>{text}</AppText>}
+      <AppText variant="hero" money numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>Rp{formatDigits(amount)}</AppText>
+      <Keypad value={amount} onChange={setAmount} />
+    </Sheet>
+  );
+}
+
 function PickerButton({ text, icon, onPress }: { text: string; icon: string; onPress: () => void }) {
   const c = useTheme();
   return (
@@ -423,11 +447,17 @@ function PickerButton({ text, icon, onPress }: { text: string; icon: string; onP
   );
 }
 
-export function DateField({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+export function DateField({ value, onChange, chipLabel }: {
+  value: string; onChange: (date: string) => void;
+  /** Shows a small chip with this label instead of a full width field. */
+  chipLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <PickerButton icon="calendar-month-outline" text={formatDate(value, 'EEE, d MMM yyyy')} onPress={() => setOpen((o) => !o)} />
+      {chipLabel
+        ? <Chip label={chipLabel} icon="calendar-month-outline" selected={false} onPress={() => setOpen((o) => !o)} />
+        : <PickerButton icon="calendar-month-outline" text={formatDate(value, 'EEE, d MMM yyyy')} onPress={() => setOpen((o) => !o)} />}
       {open && (
         <DateTimePicker
           value={toDate(value)}
@@ -509,8 +539,8 @@ export const styles = StyleSheet.create({
   empty: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, paddingHorizontal: spacing.lg },
   emptyIcon: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   emptyIconInner: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
-  keypad: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
-  key: { width: '31.5%', height: 58, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  keypad: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'space-between' },
+  key: { width: '31.5%', height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: spacing.lg + 2, paddingTop: spacing.sm, maxHeight: '88%' },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginBottom: spacing.md },
   monthSwitcher: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: 4, minHeight: 52 },

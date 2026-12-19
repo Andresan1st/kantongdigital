@@ -1,5 +1,5 @@
 import {
-  budgetStatus, crossedThresholds, dailyTarget, insights, summarize, usedByCategory,
+  budgetStatus, crossedThresholds, dailyAllowance, dailyTarget, insights, summarize, usedByCategory,
 } from '@/domain/calculations';
 import { validateTransaction } from '@/domain/validation';
 import type { TransactionInput, TxLike } from '@/domain/types';
@@ -21,6 +21,14 @@ describe('summarize', () => {
       income: 8_000_000, expense: 950_000, deposit: 1_000_000, withdraw: 250_000,
       netSaving: 750_000, cashLeft: 6_300_000,
     });
+  });
+  it('ignores savings adjustments, which move no cash', () => {
+    const adjusted = [
+      ...list,
+      tx({ type: 'saving', amount: 12_000_000, categoryId: null, direction: 'deposit', adjustment: true }),
+      tx({ type: 'saving', amount: 500_000, categoryId: null, direction: 'withdraw', adjustment: true }),
+    ];
+    expect(summarize(adjusted)).toEqual(summarize(list));
   });
   it('sums expense per category only', () => {
     expect(usedByCategory(list)).toEqual({ makan: 750_000, bensin: 200_000 });
@@ -51,6 +59,23 @@ describe('dailyTarget', () => {
   it('is never negative and handles past months', () => {
     expect(dailyTarget(100, 500, 10)).toBe(0);
     expect(dailyTarget(100, 0, 0)).toBe(0);
+  });
+});
+
+describe('dailyAllowance', () => {
+  it('shows what is left of today', () => {
+    expect(dailyAllowance(1_500_000, 600_000, 50_000, 10)).toEqual({ target: 95_000, left: 45_000 });
+  });
+  it('goes negative when today is overspent', () => {
+    expect(dailyAllowance(1_000_000, 200_000, 200_000, 10)).toEqual({ target: 100_000, left: -100_000 });
+  });
+  it('gives everything that is left on the last day', () => {
+    expect(dailyAllowance(300_000, 250_000, 0, 1)).toEqual({ target: 50_000, left: 50_000 });
+  });
+  it('does not apply without a budget or days left, or once the budget is gone', () => {
+    expect(dailyAllowance(200_000, 800_000, 0, 13)).toBeNull();
+    expect(dailyAllowance(0, 10, 10, 5)).toBeNull();
+    expect(dailyAllowance(100, 0, 0, 0)).toBeNull();
   });
 });
 
